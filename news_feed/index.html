@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Outbreak News | Real-time Surveillance</title>
+    <link href="style.css?v=3" rel="stylesheet">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Merriweather:wght@300;400;700;900&display=swap"
+        rel="stylesheet">
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Libraries -->
+    <!-- Leaflet (Map) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <!-- Chart.js (Analytics) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+    <header class="main-header">
+        <div class="container header-content">
+            <div class="brand">
+                <h1>Disease Outbreak News</h1>
+                <p>Real-time surveillance reports & updates</p>
+            </div>
+            <button id="themeToggle" class="theme-toggle" aria-label="Toggle Dark Mode">
+                <i class="fa-solid fa-moon"></i>
+            </button>
+        </div>
+    </header>
+
+    <div class="container controls-container">
+        <!-- Main Navigation Tabs -->
+        <nav class="main-nav">
+            <button class="nav-btn active" data-view="feed"><i class="fa-solid fa-newspaper"></i> News Feed</button>
+            <button class="nav-btn" data-view="analytics"><i class="fa-solid fa-chart-pie"></i> Analytics</button>
+            <button class="nav-btn" data-view="map"><i class="fa-solid fa-map-location-dot"></i> Map View</button>
+        </nav>
+
+        <div class="controls" id="feedControls">
+            <!-- Search -->
+            <div class="search-wrapper">
+                <input type="text" id="searchBar" placeholder="Search districts, diseases, or keywords...">
+                <i class="fa-solid fa-search search-icon-input"></i>
+            </div>
+            <!-- Status Filter -->
+            <select id="statusFilter">
+                <option value="all">All Statuses</option>
+                <option value="Under Surveillance">Under Surveillance</option>
+                <option value="Under Control">Under Control</option>
+            </select>
+            <!-- Sort Filter -->
+            <select id="sortFilter">
+                <option value="date">Latest Updates</option>
+                <option value="severity_desc">Severity (High to Low)</option>
+                <option value="severity_asc">Severity (Low to High)</option>
+            </select>
+            <!-- Actions -->
+            <button class="nav-btn" id="btnSaved"
+                style="background:var(--bg-surface); border:1px solid var(--border); padding:0.5rem 1rem;">
+                <i class="fa-regular fa-bookmark"></i> Saved
+            </button>
+            <button class="nav-btn" id="btnReport" style="background:var(--primary); color:white; padding:0.5rem 1rem;">
+                <i class="fa-solid fa-file-pdf"></i> Report
+            </button>
+        </div>
+
+        <!-- Category Filter Pills (Only for Feed) -->
+        <div class="category-filters" id="categoryFilters">
+            <button class="filter-btn active" data-category="all">All</button>
+            <button class="filter-btn" data-category="Water/Food Borne">Water & Food Borne</button>
+            <button class="filter-btn" data-category="Vector Borne">Vector Borne</button>
+            <button class="filter-btn" data-category="Airborne/Vaccine Preventable">Airborne</button>
+            <button class="filter-btn" data-category="Zoonotic">Zoonotic</button>
+            <button class="filter-btn" data-category="Other">Other</button>
+        </div>
+    </div>
+
+    <!-- VIEW: News Feed -->
+    <main class="container view-section active" id="view-feed">
+        <div id="newsGrid" class="news-grid">
+            <div class="loading">
+                <i class="fa-solid fa-circle-notch fa-spin"></i> Loading updates...
+            </div>
+        </div>
+    </main>
+
+    <!-- VIEW: Analytics -->
+    <section class="container view-section" id="view-analytics" style="display: none;">
+        <div class="charts-grid">
+            <div class="chart-card">
+                <h3><i class="fa-solid fa-chart-simple"></i> Outbreaks by State</h3>
+                <canvas id="stateChart"></canvas>
+            </div>
+            <div class="chart-card">
+                <h3><i class="fa-solid fa-virus"></i> Disease Categories</h3>
+                <canvas id="categoryChart"></canvas>
+            </div>
+            <div class="chart-card wide-chart">
+                <h3><i class="fa-solid fa-chart-line"></i> Outbreak Trends (Over Time)</h3>
+                <canvas id="timelineChart"></canvas>
+            </div>
+        </div>
+    </section>
+
+    <!-- VIEW: Map -->
+    <section class="container view-section" id="view-map" style="display: none;">
+        <div id="map" class="map-container"></div>
+    </section>
+
+    <footer>
+        <p>&copy; 2025 IDSP Surveillance System. Powered by Custom NLP Pipeline.</p>
+    </footer>
+
+    <script src="news_data.js"></script>
+    <script src="app.js?v=1"></script>
+</body>
+
+</html>
