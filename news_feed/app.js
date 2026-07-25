@@ -553,6 +553,30 @@ document.addEventListener('DOMContentLoaded', () => {
         return names[code] || code;
     };
 
+    // State -> BCP-47 language code mapping for MyMemory API
+    const STATE_LANG_MAP_BCP47 = {
+        "Assam": "as", "Bihar": "hi", "Chhattisgarh": "hi",
+        "Goa": "kok", "Gujarat": "gu", "Haryana": "hi",
+        "Himachal Pradesh": "hi", "Jammu and Kashmir": "ur",
+        "Jharkhand": "hi", "Karnataka": "kn", "Kerala": "ml",
+        "Madhya Pradesh": "hi", "Maharashtra": "mr", "Manipur": "mni",
+        "Meghalaya": "en", "Mizoram": "en", "Nagaland": "en",
+        "Odisha": "or", "Punjab": "pa", "Rajasthan": "hi",
+        "Sikkim": "ne", "Tamil Nadu": "ta", "Telangana": "te",
+        "Tripura": "bn", "Uttar Pradesh": "hi", "Uttarakhand": "hi",
+        "West Bengal": "bn", "Andhra Pradesh": "te", "Arunachal Pradesh": "hi",
+        "Delhi": "hi", "Chandigarh": "pa", "Ladakh": "hi"
+    };
+
+    // Full BCP-47 locale mapping for Speech Synthesis
+    const LANG_BCP47_LOCALE = {
+        "as": "as-IN", "hi": "hi-IN", "kok": "hi-IN",
+        "gu": "gu-IN", "ur": "ur-IN", "kn": "kn-IN",
+        "ml": "ml-IN", "mr": "mr-IN", "or": "or-IN",
+        "pa": "pa-IN", "ne": "ne-NP", "ta": "ta-IN",
+        "te": "te-IN", "bn": "bn-IN", "mni": "hi-IN", "en": "en-IN"
+    };
+
     // Global Win Funcs
     window.translateSummary = async (id, loc, txt) => {
         const div = document.getElementById(`translation-${id}`);
@@ -561,30 +585,56 @@ document.addEventListener('DOMContentLoaded', () => {
         const btn = div.querySelector('.listen-btn');
 
         contentDiv.innerText = "Translating...";
-        if (btn) btn.style.display = 'none'; // Hide listen until ready
+        if (btn) btn.style.display = 'none';
+
+        // Determine target language from location
+        let targetLangCode = 'hi'; // Default to Hindi
+        for (const [state, code] of Object.entries(STATE_LANG_MAP_BCP47)) {
+            if (loc.toLowerCase().includes(state.toLowerCase())) {
+                targetLangCode = code;
+                break;
+            }
+        }
+        // Skip if already English
+        if (targetLangCode === 'en') {
+            contentDiv.innerText = "(Content is already in English for this region.)";
+            contentDiv.dataset.text = decodeURIComponent(txt);
+            contentDiv.dataset.langCode = 'en-IN';
+            if (btn) {
+                btn.innerHTML = `<i class="fa-solid fa-volume-high"></i> Listen (English)`;
+                btn.style.display = 'inline-flex';
+            }
+            return;
+        }
 
         try {
-            // Use 127.0.0.1 explicitly
-            const res = await fetch('http://127.0.0.1:8000/translate', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ text: decodeURIComponent(txt), location: loc })
-            });
+            // MyMemory Free Translation API — no key needed, 1000 req/day
+            const decodedText = decodeURIComponent(txt);
+            const apiUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(decodedText)}&langpair=en|${targetLangCode}`;
+            const res = await fetch(apiUrl);
+            if (!res.ok) throw new Error(`API error: ${res.status}`);
             const d = await res.json();
 
-            contentDiv.innerText = d.translated_text;
-            contentDiv.dataset.text = d.translated_text;
-            contentDiv.dataset.langCode = LANG_MAP[d.target_language] || 'hi-IN'; // Default to Hindi if map fails
+            if (d.responseStatus !== 200 && d.responseStatus !== '200') {
+                throw new Error(d.responseDetails || 'Translation failed');
+            }
 
-            // Update button text
+            const translatedText = d.responseData.translatedText;
+            const localCode = LANG_BCP47_LOCALE[targetLangCode] || 'hi-IN';
+
+            contentDiv.innerText = translatedText;
+            contentDiv.dataset.text = translatedText;
+            contentDiv.dataset.langCode = localCode;
+
             if (btn) {
-                const langName = getLangName(contentDiv.dataset.langCode);
+                const langName = getLangName(localCode);
                 btn.innerHTML = `<i class="fa-solid fa-volume-high"></i> Listen (${langName})`;
                 btn.style.display = 'inline-flex';
             }
 
         } catch (e) {
-            contentDiv.innerText = "Translation Backend Error (Check Python Console). Ensure server is running.";
-            console.error(e);
+            contentDiv.innerText = "Translation failed. Please check your internet connection and try again.";
+            console.error('Translation error:', e);
         }
     };
 
@@ -592,96 +642,56 @@ document.addEventListener('DOMContentLoaded', () => {
         const div = document.getElementById(`translation-${id}`);
         const contentDiv = div.querySelector('.content');
         const txt = contentDiv.dataset.text || contentDiv.innerText;
-        const langCode = contentDiv.dataset.langCode || 'hi-IN'; // Fallback
+        const langCode = contentDiv.dataset.langCode || 'hi-IN';
         const btn = div.querySelector('.listen-btn');
 
-        // Cancel previous
+        // Cancel any ongoing speech
         window.speechSynthesis.cancel();
-
-        if (window.speechSynthesis.speaking) return;
 
         const originalBtnText = btn ? btn.innerHTML : "";
         if (btn) btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Loading Voice...`;
 
-        // 1. Wait for voices
+        // 1. Wait for voices to load (needed on some browsers)
         let voices = window.speechSynthesis.getVoices();
         if (voices.length === 0) {
             await new Promise(resolve => {
-                const id = setTimeout(() => resolve(), 2000); // Timeout 2s
+                const tid = setTimeout(() => resolve(), 2000);
                 window.speechSynthesis.onvoiceschanged = () => {
-                    clearTimeout(id);
+                    clearTimeout(tid);
                     resolve();
                 };
             });
             voices = window.speechSynthesis.getVoices();
         }
 
-        // 2. Find best voice
-        // Priority: Exact match -> Locale match -> Generic Lang match
+        // 2. Find best matching voice (exact -> language prefix -> named fallback)
+        const langPrefix = langCode.split('-')[0];
         let selectedVoice = voices.find(v => v.lang === langCode)
-            || voices.find(v => v.lang.startsWith(langCode.split('-')[0]))
-            || voices.find(v => v.name.includes("Google") && v.lang.includes(langCode.split('-')[0]));
-
-        if (!selectedVoice && langCode === 'hi-IN') {
-            // Fallback for Hindi if exact hi-IN not found, try to find *any* voice that might support it or use Microsoft Hemant if on Windows
-            selectedVoice = voices.find(v => v.name.includes("Hindi") || v.name.includes("Hemant") || v.name.includes("Kalpana"));
-        }
+            || voices.find(v => v.lang.startsWith(langPrefix))
+            || voices.find(v => v.name.toLowerCase().includes(langPrefix));
 
         if (btn) btn.innerHTML = originalBtnText;
 
         if (!selectedVoice) {
-            // FALLBACK: Backend Cloud TTS (Proxy)
-            console.warn(`Local voice missing for ${langCode}. Using "Backend TTS fallback"...`);
-
-            // Visual Feedback
-            if (btn) btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-down fa-fade"></i> Streaming...`;
-
-            // Call our own backend instead of Google directly
-            try {
-                const response = await fetch('http://127.0.0.1:8000/tts', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ text: txt, lang: langCode })
-                });
-
-                if (!response.ok) throw new Error("Backend TTS failed");
-
-                const blob = await response.blob();
-                const audioUrl = URL.createObjectURL(blob);
-                const audio = new Audio(audioUrl);
-
-                audio.onended = () => {
-                    if (btn) btn.innerHTML = originalBtnText;
-                    URL.revokeObjectURL(audioUrl);
-                };
-
-                audio.onerror = (e) => {
-                    console.error("Audio playback failed", e);
-                    showToast(`System Voice missing & Cloud TTS failed.`, 'error');
-                    if (btn) btn.innerHTML = originalBtnText;
-                };
-
-                audio.play();
-
-            } catch (e) {
-                console.error("Backend TTS error", e);
-                showToast(`Voice Missing & Cloud TTS Error. Check console.`);
-                if (btn) btn.innerHTML = originalBtnText;
-            }
+            // No matching voice installed — inform user gracefully
+            showToast(`No voice installed for this language (${langCode}). Try installing language packs in your OS settings.`, 'error');
+            console.warn(`No system voice found for ${langCode}. Available voices:`, voices.map(v => v.lang + ' ' + v.name).join(', '));
             return;
         }
 
-        // 3. Play
+        // 3. Speak using Web Speech API
         const u = new SpeechSynthesisUtterance(txt);
         u.lang = langCode;
-        if (selectedVoice) {
-            u.voice = selectedVoice;
-            console.log(`Speaking ${langCode} using voice: ${selectedVoice.name} (${selectedVoice.lang})`);
-        } else {
-            console.warn(`No specific voice found for ${langCode}. Using system default.`);
+        u.voice = selectedVoice;
+        u.rate = 0.9;
+
+        if (btn) {
+            u.onstart = () => { btn.innerHTML = `<i class="fa-solid fa-stop"></i> Stop`; btn.onclick = () => { window.speechSynthesis.cancel(); btn.innerHTML = originalBtnText; btn.onclick = () => speakText(id); }; };
+            u.onend = () => { btn.innerHTML = originalBtnText; btn.onclick = () => speakText(id); };
+            u.onerror = () => { btn.innerHTML = originalBtnText; btn.onclick = () => speakText(id); };
         }
 
-        u.rate = 0.9;
+        console.log(`Speaking ${langCode} using: ${selectedVoice.name} (${selectedVoice.lang})`);
         window.speechSynthesis.speak(u);
     };
 
